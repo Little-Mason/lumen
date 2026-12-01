@@ -203,6 +203,6 @@ curl -s -b /tmp/lumen.cookies -X POST http://localhost:3000/api/contents/<id>/re
 
 ## 文档索引
 
-`ARCHITECTURE.md` 架构与决策 · `docs/API.md` 接口契约 · `docs/AI-DESIGN.md` AI 与 RAG 设计 · `docs/CI-CD.md` 流水线 · `docs/DEPLOYMENT.md` 部署 · `docs/INTERVIEW.md` 面试讲法 · `docs/adr/` 决策记录
+`ARCHITECTURE.md` 架构与决策 · `docs/PROJECT-NOTES.md` 项目目标与现状 · `docs/API.md` 接口契约 · `docs/AI-DESIGN.md` AI 与 RAG 设计 · `docs/CI-CD.md` 流水线 · `docs/DEPLOYMENT.md` 部署速查 · `docs/PRODUCTION-DEPLOY-GUIDE.md` 生产部署教程 · `docs/INTERVIEW.md` 面试讲法 · `docs/adr/` 决策记录
 
 MIT License.

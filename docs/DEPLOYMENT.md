@@ -1,5 +1,7 @@
 # 部署与本地环境
 
+> 面向生产的完整选型、配置清单、平台对比与上线步骤见 [`docs/PRODUCTION-DEPLOY-GUIDE.md`](./PRODUCTION-DEPLOY-GUIDE.md)；本文是本地环境与部署规范的速查。
+
 ## 1. 本地开发
 
 ```bash
