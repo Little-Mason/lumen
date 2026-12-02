@@ -57,6 +57,10 @@ build:
 
 e2e:
   stage: e2e
+  # Playwright's official image already contains browsers + all OS libraries.
+  # Installing them with `playwright install --with-deps` on node:22 pulls
+  # dozens of packages from deb.debian.org, which times out on hosted runners.
+  image: mcr.microsoft.com/playwright:v1.65.1-noble
   variables:
     POSTGRES_USER: lumen
     POSTGRES_PASSWORD: lumen
@@ -75,7 +79,7 @@ e2e:
     - npx prisma migrate deploy
     - npx prisma db execute --file prisma/sql/001_pgvector.sql --schema prisma/schema.prisma
     - npm run db:seed
-    - npx playwright install --with-deps chromium
+    # No browser install step: browsers and system deps are baked into the image.
     - npm run test:e2e -- --reporter=list
   artifacts:
     when: on_failure
