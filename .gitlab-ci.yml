@@ -84,7 +84,8 @@ e2e:
       - test-results/
     expire_in: 1 week
 
-image:
+# Job name must not be "image": GitLab reserves that keyword.
+docker-image:
   stage: image
   image: docker:24.0.5-cli
   services:
