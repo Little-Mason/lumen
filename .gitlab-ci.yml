@@ -57,29 +57,35 @@ build:
 
 e2e:
   stage: e2e
-  # Playwright's official image already contains browsers + all OS libraries.
-  # Installing them with `playwright install --with-deps` on node:22 pulls
-  # dozens of packages from deb.debian.org, which times out on hosted runners.
-  image: mcr.microsoft.com/playwright:v1.65.1-noble
+  # The hosted runner enforces a hard 1h script timeout by default. Give the
+  # browser/dependency installation enough headroom on a cold cache.
+  timeout: 2h
   variables:
     POSTGRES_USER: lumen
     POSTGRES_PASSWORD: lumen
     POSTGRES_DB: lumen
     # GitLab services are reached by alias, not localhost.
     DATABASE_URL: "postgresql://lumen:lumen@postgres:5432/lumen?schema=public"
+    # deb.debian.org is very slow from domestic hosted runners; use mirrors.
+    PLAYWRIGHT_DOWNLOAD_HOST: "https://registry.npmmirror.com/-/binary/playwright"
   services:
     - name: pgvector/pgvector:pg16
       alias: postgres
+  before_script:
+    # Debian bookworm uses deb822 sources. Rewrite both possible files so
+    # `playwright install --with-deps` fetches OS packages from a local mirror.
+    - for f in /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list; do if [ -f "$f" ]; then sed -i 's|http://deb.debian.org|https://mirrors.aliyun.com|g; s|http://security.debian.org|https://mirrors.aliyun.com|g' "$f"; fi; done
   script:
     - npm ci --no-audit --no-fund
-    # Wait for the Postgres service before running SQL.
-    - for i in $(seq 1 30); do (echo > /dev/tcp/postgres/5432) 2>/dev/null && break; sleep 1; done
+    # Wait for the Postgres service before running SQL (Node TCP check is
+    # shell-independent, unlike bash's /dev/tcp).
+    - for i in $(seq 1 60); do node -e "const n=require('net'),s=n.connect(5432,'postgres');s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))" && break; sleep 1; done
     # Extension must be created by a superuser, before migrations.
     - npx prisma db execute --file prisma/sql/000_extensions.sql --schema prisma/schema.prisma
     - npx prisma migrate deploy
     - npx prisma db execute --file prisma/sql/001_pgvector.sql --schema prisma/schema.prisma
     - npm run db:seed
-    # No browser install step: browsers and system deps are baked into the image.
+    - npx playwright install --with-deps chromium
     - npm run test:e2e -- --reporter=list
   artifacts:
     when: on_failure
