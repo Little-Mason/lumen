@@ -1,0 +1,103 @@
+# Lumen CI on JihuLab.com
+# Ported from .github/workflows/ci.yml. Hosted Linux runners are used;
+# no secrets are required because CI always uses the deterministic mock provider.
+
+stages:
+  - quality
+  - build
+  - e2e
+  - image
+
+# Avoid duplicate pipelines when a branch has an open merge request.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+default:
+  image: node:22
+  interruptible: true
+  cache:
+    key:
+      files:
+        - package-lock.json
+    paths:
+      - .npm/
+
+variables:
+  # Placeholders only: no real key or secret is ever baked into a build.
+  DATABASE_URL: "postgresql://lumen:lumen@localhost:5432/lumen?schema=public"
+  AUTH_SECRET: "ci-only-placeholder-secret-32-chars"
+  AUTH_INVITE_CODE: "lumen-dev-invite"
+  AI_PROVIDER: "mock"
+  AI_MOCK_LATENCY_MS: "0"
+  AI_API_KEY: ""
+  EMBEDDING_API_KEY: ""
+  NEXT_PUBLIC_SITE_URL: "http://localhost:3000"
+  NEXT_TELEMETRY_DISABLED: "1"
+  npm_config_cache: "$CI_PROJECT_DIR/.npm"
+
+quality:
+  stage: quality
+  script:
+    - npm ci --no-audit --no-fund
+    - npx prisma generate
+    - npm run lint
+    - npm run typecheck
+    - npm run db:validate
+    - npm test
+
+build:
+  stage: build
+  script:
+    - npm ci --no-audit --no-fund
+    - npm run build
+
+e2e:
+  stage: e2e
+  variables:
+    POSTGRES_USER: lumen
+    POSTGRES_PASSWORD: lumen
+    POSTGRES_DB: lumen
+    # GitLab services are reached by alias, not localhost.
+    DATABASE_URL: "postgresql://lumen:lumen@postgres:5432/lumen?schema=public"
+  services:
+    - name: pgvector/pgvector:pg16
+      alias: postgres
+  script:
+    - npm ci --no-audit --no-fund
+    # Wait for the Postgres service before running SQL.
+    - for i in $(seq 1 30); do (echo > /dev/tcp/postgres/5432) 2>/dev/null && break; sleep 1; done
+    # Extension must be created by a superuser, before migrations.
+    - npx prisma db execute --file prisma/sql/000_extensions.sql --schema prisma/schema.prisma
+    - npx prisma migrate deploy
+    - npx prisma db execute --file prisma/sql/001_pgvector.sql --schema prisma/schema.prisma
+    - npm run db:seed
+    - npx playwright install --with-deps chromium
+    - npm run test:e2e -- --reporter=list
+  artifacts:
+    when: on_failure
+    paths:
+      - playwright-report/
+      - test-results/
+    expire_in: 1 week
+
+image:
+  stage: image
+  image: docker:24.0.5-cli
+  services:
+    - name: docker:24.0.5-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: "tcp://docker:2376"
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  before_script:
+    - until docker info; do sleep 1; done
+  script:
+    - docker build -t lumen:ci-$CI_COMMIT_SHORT_SHA .
