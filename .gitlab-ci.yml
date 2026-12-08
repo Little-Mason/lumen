@@ -98,17 +98,55 @@ e2e:
 docker-image:
   stage: image
   image: docker:24.0.5-cli
+  # A cold build (base image + npm ci + Next build) must not be cut off by the
+  # runner's default 1h script timeout.
+  timeout: 2h
   services:
     - name: docker:24.0.5-dind
       alias: docker
+      # Daemon mirrors cover plain `docker pull`. BuildKit ignores them while
+      # resolving FROM, so the script also pre-pulls and tags the base image.
+      command:
+        - "--registry-mirror"
+        - "https://docker.m.daocloud.io"
+        - "--registry-mirror"
+        - "https://docker.1ms.run"
+        - "--registry-mirror"
+        - "https://docker.1panel.live"
   variables:
     DOCKER_HOST: "tcp://docker:2376"
     DOCKER_TLS_CERTDIR: "/certs"
     DOCKER_TLS_VERIFY: "1"
     DOCKER_CERT_PATH: "$DOCKER_TLS_CERTDIR/client"
+    # The classic builder resolves FROM against the daemon's local image store
+    # instead of sending a `load metadata` HEAD to registry-1.docker.io, which
+    # times out from domestic hosted runners.
+    DOCKER_BUILDKIT: "0"
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
   before_script:
-    - until docker info; do sleep 1; done
+    - for i in $(seq 1 60); do docker info && break; sleep 1; done
+    - docker info > /dev/null
+    - docker info | grep -A 5 "Registry Mirrors" || true
   script:
-    - docker build -t lumen:ci-$CI_COMMIT_SHORT_SHA .
+    - |
+      set -e
+      # registry-1.docker.io is unreachable from the hosted runner. Fetch the
+      # base image from a domestic mirror and give it the exact name used in
+      # the Dockerfile, then build without ever contacting Docker Hub.
+      BASE="node:22-alpine"
+      for m in \
+        docker.m.daocloud.io/library/node:22-alpine \
+        docker.1ms.run/library/node:22-alpine \
+        docker.1panel.live/library/node:22-alpine; do
+        echo "Pulling base image from $m"
+        if docker pull "$m"; then
+          docker tag "$m" "$BASE"
+          break
+        fi
+      done
+      if ! docker image inspect "$BASE" > /dev/null 2>&1; then
+        echo "ERROR: no mirror could supply $BASE"
+        exit 1
+      fi
+      docker build --pull=false -t "lumen:ci-$CI_COMMIT_SHORT_SHA" .
