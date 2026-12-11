@@ -40,7 +40,7 @@ Constraints: one developer, four weeks, near-zero budget, and every choice must 
 ## 3. Definition of done for goal 4
 
 - Full frontend **and** backend, not a mock: writing desk, public site, authentication, AI workbench, RAG, usage and calendar dashboards.
-- A real CI → CD chain: lint / typecheck / schema validation / unit tests / build / E2E / image → GHCR → migration → health check → rollback story.
+- A real CI → CD chain: lint / typecheck / schema validation / unit tests / build / E2E / image → JihuLab container registry → promotion to `latest` → migration → health check → rollback story.
 - AI genuinely integrated: streaming, prompt-injection defence, chunking → embeddings → pgvector retrieval with citations, cost and latency accounting.
 - Demonstrable and explainable: a live URL, a README a stranger can run in five minutes, real metrics in `docs/INTERVIEW.md`, and two technical articles published **on Lumen itself**.
 
@@ -57,7 +57,7 @@ Constraints: one developer, four weeks, near-zero budget, and every choice must 
 
 ## 5. Local environment notes (author's machine, not architecture rules)
 
-- CI truth is GitHub Actions on `ubuntu-latest`. Local Windows `npm run build` can hit `.next/trace` EPERM; use `NEXT_DIST_DIR` with a pre-created empty `trace`, then `git restore tsconfig.json`.
+- CI truth is JihuLab.com hosted runners (`.gitlab-ci.yml`); GitHub Actions is the public-mirror run and the reference implementation for the deploy workflow. Local Windows `npm run build` can hit `.next/trace` EPERM; use `NEXT_DIST_DIR` with a pre-created empty `trace`, then `git restore tsconfig.json`.
 - Native PostgreSQL 16 occupies port **5432**; do not `docker compose up -d` for the whole stack. Start Redis only via `docker compose up -d redis`. Dev server runs at `http://localhost:3000`.
 - Sandbox bulk-delete guard: never let Next clean `.next` in place. `mv .next /d/workspace/_lumen-stale/next-*`, then restart. Playwright CDN is blocked — use local Chrome via a temporary config and delete it afterwards.
 - Repository: `git@github.com:Little-Mason/lumen.git`, branch `main`, SSH over `ssh.github.com:443`.
@@ -66,17 +66,19 @@ Constraints: one developer, four weeks, near-zero budget, and every choice must 
 
 Do not spend active context on these again unless the user reopens them: Docker Desktop / WSL2 / CBS `pending.xml` / HypervisorPlatform / registry-mirror repair (done, engine healthy); VS Code installation; `daily-checkin.html` (done, a separate personal-planning tool); IELTS / fat-loss / novel tracking (goals 1–3, tracked in the check-in sheet).
 
-## 7. Status (last recorded 2026-11-22, repo `main` @ `d6bfeaf`)
+## 7. Status (last recorded 2026-12-11, repo `main` @ `5c66eeb`)
 
 W1 ✅ (including container health gate), W2 ✅, W3 ✅, W4 code ✅, CI/CD ✅. 102 unit tests and 12 E2E tests green; CI run `44902056386` and Deploy run `44902397865` both succeeded. Container health was verified on a real pgvector stack: healthy with the DB up, `/api/health` returning 503 and the probe exiting 1 with the DB down, healthy again after recovery.
 
 **Remaining work — all W4 non-code items:**
 
-1. Real production deploy (needs a domain and repo secrets; until then CD only publishes a GHCR image).
+1. Real production deploy (needs a domain and repo secrets; until then CD only publishes container images — JihuLab project registry, with the GHCR reference path on GitHub).
 2. Two technical articles published on Lumen itself (architecture choices, RAG pitfalls).
 3. Demo video and screenshots; README link to the live site.
 4. Real online metrics in `docs/INTERVIEW.md`.
 5. One production failed-healthcheck / rollback drill.
+
+**2026-12-11 increment:** the CI chain was ported from GitHub Actions to JihuLab hosted runners and is fully green (pipeline #5847925, four stages, 28:55); the domestic-mirror strategy is documented in `docs/CI-CD.md` §2. A `publish` stage now promotes the `:sha-<commit>` artifact to `:latest` (build once, promote by tag, no second build). GitHub remains the public mirror plus the `deploy.yml` reference implementation. All five W4 non-code items above are still outstanding.
 
 **Production audit findings (2026-11-22, detailed in `docs/PRODUCTION-DEPLOY-GUIDE.md`):** three code-level blockers must be fixed before going live — `NEXT_PUBLIC_SITE_URL` is inlined at build time and `Dockerfile:19` hardcodes `http://localhost:3000`, so sitemap/RSS/OG point at localhost; `deploy.yml` has no platform deploy step (only commented hints), so the post-deploy health check probes the old version; `SENTRY_DSN` is declared but no `@sentry/*` SDK is installed. CD also runs migrations from a GitHub-hosted runner, so a private database needs a managed Postgres, a one-shot migrate image, or a self-hosted runner — the standalone image contains no Prisma CLI.
 

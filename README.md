@@ -33,13 +33,14 @@ Lumen（`光栈`）是一个 AI 原生的个人内容工作台。它同时服务
 | AI       | Vercel AI SDK v4 + OpenAI 兼容协议            | 换 DeepSeek / OpenAI / 硅基流动只改 `.env`  |
 | 校验     | Zod                                           | 环境变量与所有入参统一校验                  |
 | 测试     | Vitest（单元） + Playwright（E2E）            | 快 + 真实浏览器                             |
-| CI/CD    | GitHub Actions + GHCR + standalone Docker     | 免费、可展示、健康检查与回滚完整            |
+| CI/CD    | 极狐 GitLab CI + 项目容器镜像仓库 + standalone Docker | 国内网络可达、可展示、按 sha 定版与回滚；GitHub Actions / GHCR 为公开镜像与参考实现 |
 
 ## 目录结构
 
 ```
 lumen/
-├── .github/workflows/     ci.yml（门禁） / deploy.yml（发布）
+├── .gitlab-ci.yml         极狐 GitLab 流水线（CI 主链路：质量 / 构建 / E2E / 镜像 / 发布）
+├── .github/workflows/     ci.yml（门禁） / deploy.yml（发布）｜公开镜像仓的参考实现
 ├── prisma/
 │   ├── schema.prisma      数据模型（含 aiJob 审计表、vector 切片表）
 │   ├── migrations/        首份迁移 20261121000000_init
@@ -85,7 +86,7 @@ npm run dev                 # http://localhost:3000 ，/api/health 返回 200 �
 
 > 2026-11-21 补充：`CREATE EXTENSION vector` 需要管理员权限，托管 Postgres 请先在平台 SQL 编辑器执行一次；扩展已存在时 `000_extensions.sql` 只是安全的 no-op。CI 的 `pgvector/pgvector:pg16` 里 `POSTGRES_USER=lumen` 本身就是超级用户，可以直接执行。
 
-> **当前状态**：依赖已锁定（`package-lock.json` + CI 用 `npm ci`）。W1 地基、门禁 B 认证闭环、W2 内容闭环、W3 AI/RAG、W4 用量看板与发布日历均已落地；本地 `lint`、`typecheck`、`db:validate`、单元测试（102/102）全绿，生产构建与 E2E 以 GitHub Actions（`ubuntu-latest`）结果为准——本机 Windows 环境写 `.next/trace` 会报 `EPERM`，不影响 CI。**剩下的不是代码功能，而是上线与包装**：生产 secrets / 域名、2 篇技术文章、演示视频与截图、`docs/INTERVIEW.md` 里的线上真实指标。
+> **当前状态**：依赖已锁定（`package-lock.json` + CI 用 `npm ci`）。W1 地基、门禁 B 认证闭环、W2 内容闭环、W3 AI/RAG、W4 用量看板与发布日历均已落地；本地 `lint`、`typecheck`、`db:validate`、单元测试（102/102）全绿，生产构建与 E2E 以极狐 GitLab（JihuLab.com）CI 结果为准（流水线 #5847925 四阶段全绿，28 分 55 秒）——本机 Windows 环境写 `.next/trace` 会报 `EPERM`，不影响 CI。**剩下的不是代码功能，而是上线与包装**：生产 secrets / 域名、2 篇技术文章、演示视频与截图、`docs/INTERVIEW.md` 里的线上真实指标。
 
 ## 门禁 B · 认证闭环（已通过）
 
@@ -114,7 +115,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -b /tmp/lumen.cookies http://localhost:
 curl -s -b /tmp/lumen.cookies -c /tmp/lumen.cookies -X POST http://localhost:3000/api/auth/logout
 ```
 
-`AUTH_INVITE_CODE` 为空时只允许一个账号；本机 `.env` 与 CI 均设为 `lumen-dev-invite`（见 `.github/workflows/ci.yml`）。E2E 覆盖「未登录拦截 → 种子账号登录 → 邀请码注册 → 退出后再次被拦截」。
+`AUTH_INVITE_CODE` 为空时只允许一个账号；本机 `.env` 与 CI 均设为 `lumen-dev-invite`（见 `.gitlab-ci.yml` 的 `variables`）。E2E 覆盖「未登录拦截 → 种子账号登录 → 邀请码注册 → 退出后再次被拦截」。
 
 ## W2 · 内容闭环（已通过）
 

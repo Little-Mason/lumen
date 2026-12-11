@@ -3,6 +3,8 @@
 > 适用版本：`main` @ `d6bfeaf`（2026-11-22）；项目截止日 2026-12-19。  
 > 本文基于仓库真实代码与工作流整理：`package.json`、`next.config.mjs`、`Dockerfile`、`docker-compose.yml`、`src/lib/env.ts`、`.env.example`、`.github/workflows/{ci,deploy}.yml`、`prisma/sql/*.sql`。  
 > 与 `docs/DEPLOYMENT.md` 的关系：那份是「本地 + 部署规范速查」，本文是「从 0 到上线的完整决策与执行手册」。定价与免费额度核对于 2026-11-22，**下单前请以官方定价页复核**。
+>
+> **2026-12-11 说明**：本文走的是 GitHub Actions / GHCR 这条**参考实现**的上线路径。当前 CI 主链路已迁到极狐 GitLab（`.gitlab-ci.yml`，流水线 #5847925 四阶段全绿 28:55，另有 `publish` 阶段把 `:sha-<commit>` 晋级为 `latest`）。若改从极狐 GitLab 容器镜像仓库取镜像，把文中的 `ghcr.io/little-mason/lumen` 换成 `$CI_REGISTRY_IMAGE`，并在 VPS 上用部署令牌登录 `$CI_REGISTRY` 即可；迁移、健康检查与回滚步骤不变。详见 `docs/CI-CD.md`。
 
 ---
 

@@ -22,3 +22,6 @@ yarn-error.log*
 pnpm-debug.log*
 .vercel
 *.log
+
+# WorkBuddy workspace data (memory / project notes), not part of the repo.
+.workbuddy/

@@ -7,6 +7,7 @@ stages:
   - build
   - e2e
   - image
+  - publish
 
 # Avoid duplicate pipelines when a branch has an open merge request.
 workflow:
@@ -94,13 +95,10 @@ e2e:
       - test-results/
     expire_in: 1 week
 
-# Job name must not be "image": GitLab reserves that keyword.
-docker-image:
-  stage: image
+# Shared DinD setup. Hosted runners cannot reach registry-1.docker.io, so the
+# inner daemon gets domestic mirrors and never resolves FROM through BuildKit.
+.docker-template: &docker-template
   image: docker:24.0.5-cli
-  # A cold build (base image + npm ci + Next build) must not be cut off by the
-  # runner's default 1h script timeout.
-  timeout: 2h
   services:
     - name: docker:24.0.5-dind
       alias: docker
@@ -122,12 +120,26 @@ docker-image:
     # instead of sending a `load metadata` HEAD to registry-1.docker.io, which
     # times out from domestic hosted runners.
     DOCKER_BUILDKIT: "0"
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main"
   before_script:
     - for i in $(seq 1 60); do docker info && break; sleep 1; done
     - docker info > /dev/null
     - docker info | grep -A 5 "Registry Mirrors" || true
+    # CI_REGISTRY_* are predefined when the project's container registry is
+    # enabled; CI_REGISTRY_PASSWORD is the short-lived CI_JOB_TOKEN.
+    - |
+      if [ -n "$CI_REGISTRY" ]; then
+        echo "$CI_REGISTRY_PASSWORD" | docker login "$CI_REGISTRY" -u "$CI_REGISTRY_USER" --password-stdin
+      fi
+
+# Job name must not be "image": GitLab reserves that keyword.
+docker-image:
+  <<: *docker-template
+  stage: image
+  # A cold build (base image + npm ci + Next build) must not be cut off by the
+  # runner's default 1h script timeout.
+  timeout: 2h
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
   script:
     - |
       set -e
@@ -150,3 +162,31 @@ docker-image:
         exit 1
       fi
       docker build --pull=false -t "lumen:ci-$CI_COMMIT_SHORT_SHA" .
+      # Build once: publish the immutable sha tag here, then promote it to
+      # :latest in the publish stage without rebuilding.
+      if [ -n "$CI_REGISTRY" ]; then
+        SHA_TAG="$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA"
+        docker tag "lumen:ci-$CI_COMMIT_SHORT_SHA" "$SHA_TAG"
+        docker push "$SHA_TAG"
+        echo "Published immutable artifact: $SHA_TAG"
+      else
+        echo "Container registry not enabled: image built locally but not pushed."
+      fi
+
+# Promotion is a CD gate, not a second build. Pulling the sha tag back proves
+# the published artifact is retrievable before :latest is moved.
+publish-image:
+  <<: *docker-template
+  stage: publish
+  timeout: 30m
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" && $CI_REGISTRY
+  script:
+    - |
+      set -e
+      SHA_TAG="$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA"
+      docker pull "$SHA_TAG"
+      docker image inspect "$SHA_TAG" --format '{{.Id}} {{.Created}}'
+      docker tag "$SHA_TAG" "$CI_REGISTRY_IMAGE:latest"
+      docker push "$CI_REGISTRY_IMAGE:latest"
+      echo "Promoted $SHA_TAG to $CI_REGISTRY_IMAGE:latest"
