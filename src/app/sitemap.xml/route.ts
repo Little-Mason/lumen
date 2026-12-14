@@ -1,4 +1,5 @@
 import { listPublishedSummaries, listTags } from '@/server/services/content.service';
+import { siteUrl } from '@/lib/site-url';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +24,7 @@ const iso = (value: Date | null) => (value ?? new Date()).toISOString();
 
 /** GET /sitemap.xml — 由 Route Handler 生成，避免构建期连库。 */
 export async function GET() {
-  const base = (process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+  const base = siteUrl;
   const [posts, tags] = await Promise.all([
     listPublishedSummaries().catch(() => []),
     listTags().catch(() => []),

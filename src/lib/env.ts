@@ -8,6 +8,12 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1),
   AUTH_SECRET: z.string().min(16, 'AUTH_SECRET 至少 16 位'),
   AUTH_COOKIE_NAME: z.string().default('lumen_session'),
+  // 运行时站点的对外地址，决定 middleware 跳转与 OG/sitemap/RSS 的绝对地址。
+  // 非 NEXT_PUBLIC_，不会被构建期内联；未设置时回退到 NEXT_PUBLIC_SITE_URL。
+  SITE_URL: z.string().url().optional(),
+  // Cookie 的 Secure 开关。未设置时沿用 NODE_ENV===production 的旧行为；
+  // HTTP 反代部署（无 HTTPS）必须显式设为 false，否则浏览器丢弃 Cookie 无法登录。
+  COOKIE_SECURE: z.enum(['true', 'false']).optional(),
   // 空字符串 = 关闭注册（首个账号之后必须凭邀请码才能创建用户）。
   AUTH_INVITE_CODE: z.string().default(''),
 
@@ -40,6 +46,4 @@ export type Env = z.infer<typeof schema>;
 
 export const env: Env = schema.parse(process.env);
 
-export const publicEnv = {
-  siteUrl: process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000',
-};
+export { siteUrl } from './site-url';

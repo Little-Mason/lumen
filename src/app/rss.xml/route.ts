@@ -1,4 +1,5 @@
 import { listPublishedSummaries } from '@/server/services/content.service';
+import { siteUrl } from '@/lib/site-url';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +22,7 @@ function escapeXml(value: string): string {
 
 /** GET /rss.xml — 输出最近 50 篇已发布内容。 */
 export async function GET() {
-  const base = (process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+  const base = siteUrl;
   const posts = (await listPublishedSummaries().catch(() => [])).slice(0, 50);
 
   const items = posts.map((post) =>

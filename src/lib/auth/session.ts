@@ -20,10 +20,21 @@ export async function readSession(): Promise<SessionPayload | null> {
   return verifySessionToken(token, env.AUTH_SECRET);
 }
 
+/**
+ * Cookie 的 Secure 属性由 COOKIE_SECURE 显式控制，未设置时沿用旧的 NODE_ENV 行为。
+ * HTTP 反代部署（无 HTTPS）必须设 COOKIE_SECURE=false，否则浏览器会丢弃 Secure Cookie，
+ * 导致登录态无法保存、反复跳回登录页。
+ */
+function resolveCookieSecure(): boolean {
+  if (process.env.COOKIE_SECURE === 'true') return true;
+  if (process.env.COOKIE_SECURE === 'false') return false;
+  return process.env.NODE_ENV === 'production';
+}
+
 export const sessionCookieOptions = {
   httpOnly: true,
   sameSite: 'lax' as const,
-  secure: process.env.NODE_ENV === 'production',
+  secure: resolveCookieSecure(),
   path: '/',
   maxAge: SESSION_TTL_SECONDS,
 };

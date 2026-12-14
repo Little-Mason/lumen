@@ -1,5 +1,13 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { verifySessionToken } from '@/lib/auth/token';
+import { siteUrl } from '@/lib/site-url';
+
+/** 用配置的对外地址构造绝对跳转，避免反代后 request.nextUrl 丢失 host 而回退到 localhost。 */
+function redirectTo(pathname: string, nextPath?: string) {
+  const url = new URL(`${siteUrl}${pathname}`);
+  if (nextPath !== undefined) url.searchParams.set('next', nextPath);
+  return NextResponse.redirect(url);
+}
 
 /**
  * 只做「会话有没有」的判断，不查库、不碰 bcrypt：
@@ -15,19 +23,12 @@ export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   if (!session && pathname.startsWith('/dashboard')) {
-    const url = request.nextUrl.clone();
-    url.pathname = '/login';
-    url.search = '';
-    url.searchParams.set('next', `${pathname}${search}`);
-    return NextResponse.redirect(url);
+    return redirectTo('/login', `${pathname}${search}`);
   }
 
   // 已登录的人不必再看登录页，直接回工作台（保留 ?next 由登录页自己读）。
   if (session && pathname === '/login' && !request.nextUrl.searchParams.has('next')) {
-    const url = request.nextUrl.clone();
-    url.pathname = '/dashboard';
-    url.search = '';
-    return NextResponse.redirect(url);
+    return redirectTo('/dashboard');
   }
 
   return NextResponse.next();

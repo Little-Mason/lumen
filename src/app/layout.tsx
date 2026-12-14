@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AuthNav } from '@/components/auth-nav';
+import { siteUrl } from '@/lib/site-url';
 import './globals.css';
 
 export const metadata: Metadata = {
   title: { default: 'Lumen · AI 内容中枢', template: '%s | Lumen' },
   description: '把技术文章、小说连载与学习笔记统一管理的 AI 内容工作台',
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'),
+  metadataBase: new URL(siteUrl),
   openGraph: { type: 'website', locale: 'zh_CN', siteName: 'Lumen' },
   robots: { index: true, follow: true },
 };
