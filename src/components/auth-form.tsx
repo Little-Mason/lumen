@@ -15,6 +15,7 @@ export function AuthForm({ next }: { next: string }) {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -92,15 +93,26 @@ export function AuthForm({ next }: { next: string }) {
           <label htmlFor="password" className="mb-1 block text-sm font-medium">
             密码
           </label>
-          <input
-            id="password"
-            type="password"
-            required
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            className={field}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
+          <div className="relative">
+            <input
+              id="password"
+              type={showPassword ? 'text' : 'password'}
+              required
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              className={`${field} pr-16`}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((current) => !current)}
+              aria-label={showPassword ? '隐藏密码' : '显示密码'}
+              aria-pressed={showPassword}
+              className="absolute inset-y-0 right-0 flex w-14 items-center justify-center rounded-r-lg text-xs text-black/50 hover:text-black/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/40"
+            >
+              {showPassword ? '隐藏' : '显示'}
+            </button>
+          </div>
         </div>
 
         {mode === 'register' && (
