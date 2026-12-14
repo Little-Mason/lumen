@@ -1,15 +1,16 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
 
 type Mode = 'login' | 'register';
+
+/** 登录接口最慢也就是 bcrypt 的几百毫秒，超过这个时间说明请求本身卡住了。 */
+const REQUEST_TIMEOUT_MS = 15000;
 
 const field =
   'w-full rounded-lg border border-black/15 bg-white px-3 py-2 text-sm outline-none focus:border-black/50';
 
 export function AuthForm({ next }: { next: string }) {
-  const router = useRouter();
   const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -35,6 +36,7 @@ export function AuthForm({ next }: { next: string }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       const data = (await response.json()) as { error?: { message?: string } };
       if (!response.ok) {
@@ -42,10 +44,13 @@ export function AuthForm({ next }: { next: string }) {
         setPending(false);
         return;
       }
-      router.push(next);
-      router.refresh();
-    } catch {
-      setError('网络错误，请稍后重试');
+      // 成功后用整页跳转，而不是 router.push() + router.refresh()：
+      // 后两者在同一事件里连用会让 App Router 一直停在 pending，
+      // 表现就是按钮永远卡在「处理中…」。整页跳转还顺带丢掉旧的客户端缓存。
+      window.location.assign(next);
+    } catch (error) {
+      const timeout = error instanceof DOMException && error.name === 'TimeoutError';
+      setError(timeout ? '请求超时，请检查网络后重试' : '网络错误，请稍后重试');
       setPending(false);
     }
   }
