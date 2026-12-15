@@ -279,10 +279,34 @@ ssh -i ~/.ssh/lumen_vps_ed25519 admin@47.107.176.75 \
 
 ### 6.3 当前基线（2026-12-15）
 
-- 应用代码基线：`f6175d2`（修复登录后按钮卡在「处理中…」）；之后只有文档提交（`docs/` 与 `README`），不影响运行代码
-- 本地 `main` 与 JihuLab `main` 保持一致；以 `git log --oneline -3` 实际输出的最新一条为准
-- VPS 构建产物 `BUILD_ID`：`hhLKorHxLN2jDxmnLjwZt`
+- 应用代码基线：`7b07d00`（含两篇技术文章 + 演示素材，均为 `docs/`，不改变运行代码）；登录修复仍来自 `f6175d2`
+- 本地 `main`、JihuLab `main`、GitHub `main` 三者一致；以 `git log --oneline -3` 实际输出的最新一条为准
+- VPS 构建产物 `BUILD_ID`：`TC5S7ja_GZba97XJ5USH3`（2026-12-15 用自动部署脚本实测重建）
 - 已验证部署的登录 chunk `page-64ecf68c44772e7e.js` 含 `location.assign`、不含 `refresh()`
+
+### 6.4 自动部署到 VPS（CI `deploy-vps` job）
+
+从 2026-12-15 起，`.gitlab-ci.yml` 在 `publish` 之后多一个 `deploy` 阶段：push 到 `main` 且质量/构建/镜像/发布全绿后，自动把源码同步到 VPS、重建并探活。它**沿用本节 scp 配方，不依赖服务器 Docker，也不碰 Caddy / 域名 / HTTPS**（域名因预算暂缓）。
+
+**工作原理**（详见 `scripts/deploy-vps.sh`）：CI 打源码包（排除 `.git`/`node_modules`/`.next`/`.env`/`docs/demo`）→ scp 到 VPS `/tmp` → 服务器脚本把当前 `.next` 改名为 `.next.rollback` → 以 `lumen` 用户解包 → 仅当 `package-lock.json` 变化才 `npm ci`（同样有 `node_modules.rollback`）→ `NODE_OPTIONS=--max-old-space-size=1024 npm run build` → `systemctl restart lumen` → 轮询 `/api/health`；任何一步失败都会恢复旧 `.next` 并重启，写 `ERROR` 到 `/var/log/lumen-deploy.log`。成功后记录 sha 到 `/opt/lumen/.deployed-sha`。
+
+**CI 变量**（JihuLab → Settings → CI/CD → Variables；`SSH_PRIVATE_KEY` 勾 Masked）：
+
+| 变量 | 值 |
+|---|---|
+| `SSH_HOST` | `47.107.176.75` |
+| `SSH_USER` | `admin` |
+| `SSH_PRIVATE_KEY` | CI 专用 deploy 私钥（下面这对，**只放 CI 变量，绝不进 git**） |
+
+CI 专用密钥（2026-12-15 生成，已加入 VPS `admin` 的 `authorized_keys`）：
+
+| 项 | 值 |
+|---|---|
+| 公钥（可公开） | `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHmW8balLJP3pDp83xNKs+hNltMi59McfjZJnxgZRRJa lumen-jihulab-ci-deploy` |
+| SHA256 指纹 | `SHA256:t14sAcbvLArOuGhLSrYYq2p/aJJ5mmzHs0VzLSjuklQ` |
+| 私钥 | 仅在生成它的那台机器上（`~/.ssh/lumen_ci_deploy_ed25519`），需复制到 CI 变量的机器从该机读取 |
+
+> `deploy-vps` 作业带 skip-safe 规则：三个变量没配齐时该作业**不会被创建**，流水线仍能全绿，不会因缺变量变红。CI job 固定 VPS host key，防止中间人。回滚：失败脚本自动恢复；手动回滚用 `sudo -u lumen mv /opt/lumen/.next.rollback /opt/lumen/.next && sudo systemctl restart lumen`（仅在仍保留 rollback 目录时可用）。
 
 ---
 

@@ -81,12 +81,13 @@ W1 ✅, W2 ✅, W3 ✅, W4 code ✅, CI/CD ✅. 102 unit tests green; 12 E2E tes
 **Completed after the above snapshot:**
 - Two technical articles published on the live site (`docs/articles/` sources): architecture decisions and RAG pitfalls. Create + publish went through the real API, so `safeReindex` cut 37 chunks (21 + 16) and RAG now answers with citations from them. Demo video + 10 screenshots in `docs/demo/`, recorded 2026-12-15 against the live site.
 
+**Auto-deploy done (2026-12-15):** `.gitlab-ci.yml` has a `deploy-vps` stage after `publish`; it syncs a source tarball over SSH, rebuilds on the VPS with a `.next` snapshot rollback, restarts systemd and polls `/api/health`. The CI-only deploy key is authorized on the VPS; skip-safe on missing variables. Full recipe and the three CI variables are in `docs/SHARED-ENV.md` §6.4; verified end-to-end from this machine (BUILD_ID `TC5S7ja_GZba97XJ5USH3`).
+
 **Remaining work:**
-1. CI→VPS auto-deploy (deploy job pinning `:sha-`, rebuild/restart, health poll, rollback) — needs JihuLab CI variables and VPS SSH access from the runner.
-2. Domain + HTTPS — **deferred by user on 2026-12-15 (budget); do not spend effort here yet.**
-3. Real AI provider (API keys in `/opt/lumen/.env`; production is still `mock`).
-4. Real online metrics in `docs/INTERVIEW.md` (needs real visits/LCP; no access logs or RUM yet — don't fabricate).
-5. Sentry SDK (DSN declared, no `@sentry/*` installed); offsite backup copy.
+1. Domain + HTTPS — **deferred by user on 2026-12-15 (budget); do not spend effort here yet.**
+2. Real AI provider (API keys in `/opt/lumen/.env`; production is still `mock`).
+3. Real online metrics in `docs/INTERVIEW.md` (needs real visits/LCP; no access logs or RUM yet — don't fabricate).
+4. Sentry SDK (DSN declared, no `@sentry/*` installed); offsite backup copy.
 
 > Website login password was reset on 2026-12-15 via `docs/SHARED-ENV.md` §7.1; the plaintext is held by the owner and never written to the repo.
 

@@ -8,6 +8,7 @@ stages:
   - e2e
   - image
   - publish
+  - deploy
 
 # Avoid duplicate pipelines when a branch has an open merge request.
 workflow:
@@ -196,3 +197,39 @@ publish-image:
       docker tag "$SHA_TAG" "$CI_REGISTRY_IMAGE:latest"
       docker push "$CI_REGISTRY_IMAGE:latest"
       echo "Promoted $SHA_TAG to $CI_REGISTRY_IMAGE:latest"
+
+# Deploy to the Aliyun VPS over SSH. Deliberately uses the source-tarball +
+# on-server build recipe from docs/SHARED-ENV.md §6.2 (the VPS runs a native
+# systemd `next start`, not Docker), so it does NOT need Docker on the server
+# and does NOT touch the Caddy / HTTPS setup. Domain + HTTPS is deferred.
+#
+# Skip-safe: the job is only created on main when all three CI variables exist.
+# Set SSH_HOST / SSH_USER / SSH_PRIVATE_KEY in Settings -> CI/CD -> Variables.
+# SSH_PRIVATE_KEY is the deploy key whose public half is on the VPS.
+deploy-vps:
+  stage: deploy
+  image: alpine:3.20
+  timeout: 45m
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" && $SSH_HOST && $SSH_USER && $SSH_PRIVATE_KEY
+  before_script:
+    - apk add --no-cache openssh-client rsync >/dev/null
+    - mkdir -p ~/.ssh && chmod 700 ~/.ssh
+    - printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+    # Pin the VPS host key so a changed key fails loudly instead of trusting it.
+    - printf '%s\n' '47.107.176.75 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHmfpX/BtjPmSjdJAr0GW6coEqyd+1op7R8wyUJd8cOk' > ~/.ssh/known_hosts
+  script:
+    - |
+      set -e
+      ARCHIVE="lumen-src-$CI_COMMIT_SHORT_SHA.tgz"
+      # Source only: no .git, node_modules, .next, .env or heavy demo media.
+      tar czf "/tmp/$ARCHIVE" \
+        --exclude=.git --exclude=node_modules --exclude=.next \
+        --exclude=.npm --exclude=.npm-cache --exclude=.cache --exclude=.config \
+        --exclude=.env --exclude='.env.*' --exclude=playwright-report \
+        --exclude=test-results --exclude=docs/demo \
+        -C "$CI_PROJECT_DIR" .
+      scp -o StrictHostKeyChecking=yes "/tmp/$ARCHIVE" "$SSH_USER@$SSH_HOST:/tmp/$ARCHIVE"
+      scp -o StrictHostKeyChecking=yes scripts/deploy-vps.sh "$SSH_USER@$SSH_HOST:/tmp/deploy-vps-$CI_COMMIT_SHORT_SHA.sh"
+      ssh -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
+        "bash /tmp/deploy-vps-$CI_COMMIT_SHORT_SHA.sh '$CI_COMMIT_SHORT_SHA' '/tmp/$ARCHIVE'"

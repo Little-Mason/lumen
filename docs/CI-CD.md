@@ -2,7 +2,7 @@
 
 > **2026-12-11 更新**：CI 主链路已迁到极狐 GitLab（JihuLab.com）托管 Runner，配置文件是 `.gitlab-ci.yml`；`.github/workflows/ci.yml` 与 `deploy.yml` 保留为公开镜像仓的参考实现。已验证流水线 **#5847925 四阶段全绿，耗时 28:55**；第五阶段 `publish` 随本次提交加入。
 >
-> **2026-12-15 更新**：`e2e` 作业默认**暂停**（见下表），流水线默认只跑 `quality → build → image → publish`，避免每次等 15 分钟以上的 apt 依赖安装。测试代码全部保留，需要跑完整 E2E 时在 Run pipeline 页面加变量 `RUN_E2E=true` 即可重新启用。
+> **2026-12-15 更新**：`e2e` 作业默认**暂停**（见下表），流水线默认只跑 `quality → build → image → publish → deploy-vps`（最后一步是自动部署到阿里云 VPS）。测试代码全部保留，需要跑完整 E2E 时在 Run pipeline 页面加变量 `RUN_E2E=true` 即可重新启用。
 
 ## 1. 分支策略
 
@@ -17,6 +17,7 @@
 | `e2e`     | **默认跳过**；流水线变量 `RUN_E2E=true` 时触发 | `pgvector/pgvector:pg16` service → `000_extensions.sql` → `migrate deploy` → `001_pgvector.sql` → seed → Playwright Chromium → `test:e2e` |
 | `image`   | 仅 main                  | dind + 国内镜像源完成多阶段 Docker 构建，推送不可变的 `:sha-<commit>` 到项目容器镜像仓库                             |
 | `publish` | 仅 main 且启用镜像仓库   | 拉回 `:sha-<commit>` 校验制品可检索，晋级为 `:latest` 并推送；**不重复构建**                                          |
+| `deploy-vps` | 仅 main 且配齐 SSH 变量 | scp 源码包 → 服务器快照 `.next` → `npm ci`（按需）→ `npm run build` → `restart` → 轮询 `/api/health`；失败自动回滚 |
 
 设计要点：构建期只用占位 env，真实密钥只在运行时注入，避免密钥进入镜像层；`interruptible: true` 让同一分支的旧流水线可被取消。
 
@@ -30,12 +31,13 @@
 - **BuildKit 不读 daemon 的 `registry-mirrors`**（moby/buildkit#606），`FROM` 的 metadata 请求仍会直连 `registry-1.docker.io` 并超时。因此设 `DOCKER_BUILDKIT=0`：脚本先把镜像预拉下来 `docker tag` 成 Dockerfile 里的 `node:22-alpine`，再 `docker build --pull=false`，经典构建器从本地镜像库解析 `FROM`，完全不碰 Docker Hub。
 - 托管 Runner 默认 1h 脚本超时，`e2e` 与 `image` 显式 `timeout: 2h`；Postgres 就绪检查用 Node TCP 探针，不依赖 bash 的 `/dev/tcp`。
 
-## 3. CD（`publish` 阶段与参考实现 `deploy.yml`）
+## 3. CD（`publish` → `deploy-vps` 阶段与参考实现 `deploy.yml`）
 
 1. **构建一次**：`image` 阶段用 `CI_JOB_TOKEN` 登录 `$CI_REGISTRY`，把同一个镜像打成 `:sha-<commit>` 推送（不可变、可回溯）。
 2. **晋级**：`publish` 阶段把 `:sha-<commit>` 拉回来并 `docker image inspect`，确认制品真的入库，再打 `:latest` 推送。`latest` 只是可移动的晋级指针，回滚时切回上一个 sha tag 即可。
-3. **参考实现**：`.github/workflows/deploy.yml` 由 `workflow_run` 在 main 的 CI 成功后（或手动 `workflow_dispatch`）触发，构建并推 GHCR 的 `:sha-<commit>` 与 `:latest`；配好生产配置后先改库（`000` → `migrate deploy` → `001`，迁移必须向前兼容、先加列后改代码），再轮询 `/api/health` 20 次 × 10s，失败即退出非零并提示回滚。未配 `DATABASE_URL` / `vars.APP_URL` 时只推镜像、跳过迁移与探活。
-4. **当前限制（诚实说明，2026-12-15 更新）**：极狐 GitLab 侧完成的是「制品入库与晋级」，**流水线里没有 deploy job——push 成功 ≠ 已部署到 VPS**。真实上线走 `docs/SHARED-ENV.md` §6.2 的 scp + 服务器 `npm run build`，站点已在 `http://47.107.176.75:8080` 运行并验证健康。`NEXT_PUBLIC_SITE_URL` 构建期固化已由 `62e1cc4` 的运行时 `SITE_URL` 修复；仍缺域名 + HTTPS、CI→VPS 自动部署与回滚演练、Sentry SDK、真实模型密钥。
+3. **部署到 VPS**：`deploy-vps` 阶段（2026-12-15 加入，默认四/五阶段之后再多一步）用 SSH 把源码包送到阿里云 VPS，服务器脚本快照当前 `.next`、解包、`npm ci`（仅锁文件变化时）、`npm run build`、`systemctl restart lumen`，再轮询 `/api/health`；失败自动恢复旧构建。需要 `SSH_HOST` / `SSH_USER` / `SSH_PRIVATE_KEY` 三个 CI 变量，缺任一个则该作业不创建、流水线仍绿（skip-safe）。它走 `docs/SHARED-ENV.md` §6.4 的源码同步配方，**不依赖服务器 Docker、不碰 Caddy / HTTPS**。2026-12-15 已用 CI 密钥实测整条链路成功（BUILD_ID `TC5S7ja_GZba97XJ5USH3`）。
+4. **参考实现**：`.github/workflows/deploy.yml` 由 `workflow_run` 在 main 的 CI 成功后（或手动 `workflow_dispatch`）触发，构建并推 GHCR 的 `:sha-<commit>` 与 `:latest`；配好生产配置后先改库（`000` → `migrate deploy` → `001`，迁移必须向前兼容、先加列后改代码），再轮询 `/api/health` 20 次 × 10s，失败即退出非零并提示回滚。未配 `DATABASE_URL` / `vars.APP_URL` 时只推镜像、跳过迁移与探活。
+5. **当前限制（诚实说明，2026-12-15 更新）**：极狐 GitLab 侧现在完成了「制品入库 + 晋级 + 自动部署到 VPS」，push 到 `main` 会真实更新线上站点。`NEXT_PUBLIC_SITE_URL` 构建期固化已由 `62e1cc4` 的运行时 `SITE_URL` 修复；仍缺域名 + HTTPS（用户因预算暂缓）、Sentry SDK、真实模型密钥（生产仍为 `mock`）。数据库迁移未在部署脚本中自动执行（schema 自 init 未变，属有意为之）。
 
 ## 4. 变量与 Secrets
 
