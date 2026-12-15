@@ -209,6 +209,35 @@ free -h; swapon --show; df -h /
 
 > 服务器上的 `/opt/lumen` 属主是 `lumen`。以 `admin` 直接跑 git 会报 **"dubious ownership"**；需要时用 `sudo -u lumen git -C /opt/lumen ...`。当前部署流程是 scp 同步，不依赖服务器 git pull（见第 6 节）。
 
+### 5.1 备份与恢复（2026-12-15 新增）
+
+| 项 | 值 |
+|---|---|
+| 定时器 | `lumen-backup.timer`，每天 03:30（`Persistent=true`，关机错过会补跑） |
+| 服务 | `lumen-backup.service` → `/usr/local/sbin/lumen-backup.sh`（root 执行） |
+| 备份目录 | `/var/backups/lumen/`（`700 root:root`，文件 `600`） |
+| 产物 | `lumen-YYYYMMDD-HHMMSS.dump`（`pg_dump -Fc`，`pg_restore` 可恢复）+ `lumen-env-YYYYMMDD-HHMMSS.bak`（`/opt/lumen/.env` 的副本） |
+| 保留 | 14 天（`find -mtime +14 -delete`） |
+| 异地副本 | ❌ 尚未配置（只在本机磁盘；需要时手动 `scp` 拉走，或接阿里云 OSS） |
+
+```bash
+# 手动触发一次备份并看结果
+sudo systemctl start lumen-backup.service
+sudo journalctl -u lumen-backup.service -n 5 --no-pager
+sudo ls -la /var/backups/lumen
+
+# 查看下次触发时间
+systemctl list-timers lumen-backup.timer --no-pager
+
+# 恢复演练（2026-12-15 已实测：TOC 50 项、vector 0.8.7、四张表计数与生产一致）
+sudo -u postgres createdb lumen_restore_drill
+sudo bash -c "runuser -u postgres -- pg_restore --dbname=lumen_restore_drill --no-owner --exit-on-error < /var/backups/lumen/lumen-<时间戳>.dump"
+sudo -u postgres psql -d lumen_restore_drill -Atc 'SELECT count(*) FROM "Content";'
+sudo -u postgres dropdb lumen_restore_drill
+```
+
+> 注意：备份目录是 `700 root`，`postgres` 用户不能直接往里写文件；脚本用 root 重定向 `pg_dump` 的 stdout 落盘（不要改回 `--file=`）。
+
 ---
 
 ## 6. 代码同步与发布流程
