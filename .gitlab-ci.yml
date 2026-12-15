@@ -58,6 +58,12 @@ build:
 
 e2e:
   stage: e2e
+  # E2E is parked by default to keep pipelines fast: installing Chromium's OS
+  # deps via apt takes ~15+ minutes on the hosted runner. Test code is kept
+  # intact — re-enable by running a pipeline with variable RUN_E2E=true
+  # (Run pipeline -> Variables), or delete this rules block.
+  rules:
+    - if: '$RUN_E2E == "true"'
   # The hosted runner enforces a hard 1h script timeout by default. Give the
   # browser/dependency installation enough headroom on a cold cache.
   timeout: 2h

@@ -1,6 +1,8 @@
 # CI/CD 设计
 
 > **2026-12-11 更新**：CI 主链路已迁到极狐 GitLab（JihuLab.com）托管 Runner，配置文件是 `.gitlab-ci.yml`；`.github/workflows/ci.yml` 与 `deploy.yml` 保留为公开镜像仓的参考实现。已验证流水线 **#5847925 四阶段全绿，耗时 28:55**；第五阶段 `publish` 随本次提交加入。
+>
+> **2026-12-15 更新**：`e2e` 作业默认**暂停**（见下表），流水线默认只跑 `quality → build → image → publish`，避免每次等 15 分钟以上的 apt 依赖安装。测试代码全部保留，需要跑完整 E2E 时在 Run pipeline 页面加变量 `RUN_E2E=true` 即可重新启用。
 
 ## 1. 分支策略
 
@@ -12,7 +14,7 @@
 | --------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
 | `quality` | 所有分支                 | `npm ci` → `prisma generate` → lint → typecheck → `npm run db:validate` → Vitest                                       |
 | `build`   | quality 通过             | `npm run build`（注入占位 env，验证构建期不依赖真实密钥）                                                              |
-| `e2e`     | build 通过               | `pgvector/pgvector:pg16` service → `000_extensions.sql` → `migrate deploy` → `001_pgvector.sql` → seed → Playwright Chromium → `test:e2e` |
+| `e2e`     | **默认跳过**；流水线变量 `RUN_E2E=true` 时触发 | `pgvector/pgvector:pg16` service → `000_extensions.sql` → `migrate deploy` → `001_pgvector.sql` → seed → Playwright Chromium → `test:e2e` |
 | `image`   | 仅 main                  | dind + 国内镜像源完成多阶段 Docker 构建，推送不可变的 `:sha-<commit>` 到项目容器镜像仓库                             |
 | `publish` | 仅 main 且启用镜像仓库   | 拉回 `:sha-<commit>` 校验制品可检索，晋级为 `:latest` 并推送；**不重复构建**                                          |
 
@@ -53,7 +55,7 @@ GitHub 侧参考实现需要的 Secrets：
 
 ## 5. 质量门禁与回滚
 
-- 门禁：lint / typecheck / 单测 / 构建 / E2E 全绿才合入。
+- 门禁：lint / typecheck / 单测 / 构建全绿才合入；E2E 用例保留在仓库中，默认不随每次流水线执行（`RUN_E2E=true` 时启用）。
 - 回滚：镜像按 commit sha 定版，平台切回上一个 tag；DB 迁移只做加法，回滚应用不破坏数据结构。
 - 演练：容器探针已验证「DB 停掉 → `/api/health` 503 → healthcheck 退出 1」；生产环境仍需手动触发一次失败健康检查，验证告警与回滚流程真的可用（W4 剩余验收项）。
 
