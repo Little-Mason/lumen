@@ -60,6 +60,16 @@ curl -sS http://47.107.176.75:8080/api/health     # 期望 {"status":"ok","db":"
 | MD5 指纹 | `71:cd:3a:60:99:8f:f4:77:61:ab:a2:02:d8:cc:a1` |
 | 服务器侧 | 已追加到 `admin` 用户的 `~/.ssh/authorized_keys` |
 
+**当前已授权设备**（服务器上 `ssh-keygen -lf ~/.ssh/authorized_keys` 可核对）：
+
+| 设备 / 用途 | 公钥注释 | SHA256 指纹 | 状态 |
+|---|---|---|---|
+| 阿里云控制台密钥对 | `swas-imported-key`（ECDSA） | `SHA256:gY4jH5DoQioh519oFA01Yh7m4mLPuR7vASA0L4xlX8w` | 已授权 |
+| Mac 主工作机 | `lumen-vps-deploy`（ED25519） | `SHA256:ZxwG5Fh0FwiCIKgBPSa7MsCQa7cC2LJMiP7eIjJcN7Q` | 已授权 |
+| Windows 协作机（2026-12-15） | `lumen-vps-windows-40770`（ED25519） | `SHA256:59M1cw/lF+TkUjfx3FiZTUZGhSj0yUZ2n0ONURZDtpY` | 已授权 |
+
+> 新设备授权后请把它的公钥注释和指纹补进上表，方便日后审计和回收。服务器已禁用密码登录（`PasswordAuthentication no`），只接受公钥。
+
 **新设备授权步骤**（一次性人工操作，无法纯 git 自动完成——这是 SSH 的设计）：
 
 1. 新设备生成自己的密钥：
@@ -210,9 +220,11 @@ free -h; swapon --show; df -h /
 | `gitlab` | `git@jihulab.com:golden-group/lumen.git` | ✅ **权威远端**，所有改动推这里 |
 | `origin` | `https://github.com/Little-Mason/lumen.git` | ⚠️ 缺少推送凭据，已落后多个提交，不作为依据 |
 
+> 远端**别名**在不同机器上可能叫 `gitlab` 也可能叫 `jihulab`（指向同一个地址），以 `git remote -v` 实际显示的为准；下文命令用 `gitlab`，若本机叫 `jihulab` 请替换。
+
 ```bash
 git remote -v
-git push gitlab main
+git push gitlab main   # 若本机远端名是 jihulab，则 git push jihulab main
 ```
 
 ### 6.2 发布到生产（当前实际采用 scp，不是服务器 git pull）
@@ -238,7 +250,8 @@ ssh -i ~/.ssh/lumen_vps_ed25519 admin@47.107.176.75 \
 
 ### 6.3 当前基线（2026-12-15）
 
-- 本地与 JihuLab `main` 一致：`f6175d2`（修复登录后按钮卡在「处理中…」）
+- 应用代码基线：`f6175d2`（修复登录后按钮卡在「处理中…」）；之后只有文档提交（`docs/` 与 `README`），不影响运行代码
+- 本地 `main` 与 JihuLab `main` 保持一致；以 `git log --oneline -3` 实际输出的最新一条为准
 - VPS 构建产物 `BUILD_ID`：`hhLKorHxLN2jDxmnLjwZt`
 - 已验证部署的登录 chunk `page-64ecf68c44772e7e.js` 含 `location.assign`、不含 `refresh()`
 
