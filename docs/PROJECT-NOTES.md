@@ -78,13 +78,17 @@ W1 ✅, W2 ✅, W3 ✅, W4 code ✅, CI/CD ✅. 102 unit tests green; 12 E2E tes
 - Daily PostgreSQL backup installed on the VPS: `/usr/local/sbin/lumen-backup.sh` + `lumen-backup.timer` at 03:30, custom-format dump with 14-day retention to `/var/backups/lumen`; restore drill passed (pgvector 0.8.7, all table counts matched). Not yet offsite.
 - Deployment is **manual**: scp source to `/opt/lumen` + on-server `npm run build` per `docs/SHARED-ENV.md` §6.2. A green pipeline publishes an image but does not update the VPS.
 
+**Completed after the above snapshot:**
+- Two technical articles published on the live site (`docs/articles/` sources): architecture decisions and RAG pitfalls. Create + publish went through the real API, so `safeReindex` cut 37 chunks (21 + 16) and RAG now answers with citations from them. Demo video + 10 screenshots in `docs/demo/`, recorded 2026-12-15 against the live site.
+
 **Remaining work:**
-1. CI→VPS auto-deploy (deploy job pinning `:sha-`, migrations, health poll, rollback drill) — code-side work; needs JihuLab CI variables `SSH_HOST` / `SSH_USER` / `SSH_KEY` and a registry deploy token on the VPS.
-2. Domain + HTTPS (Caddy ACME build, DNS), then `COOKIE_SECURE=true`.
+1. CI→VPS auto-deploy (deploy job pinning `:sha-`, rebuild/restart, health poll, rollback) — needs JihuLab CI variables and VPS SSH access from the runner.
+2. Domain + HTTPS — **deferred by user on 2026-12-15 (budget); do not spend effort here yet.**
 3. Real AI provider (API keys in `/opt/lumen/.env`; production is still `mock`).
-4. Two technical articles published on Lumen; demo video + screenshots.
-5. Real online metrics in `docs/INTERVIEW.md` (production DB currently 1 user, 2 contents / 1 published, 0 AI jobs, no access logs — no visits/LCP to report yet).
-6. Sentry SDK (DSN declared, no `@sentry/*` installed); offsite backup copy.
+4. Real online metrics in `docs/INTERVIEW.md` (needs real visits/LCP; no access logs or RUM yet — don't fabricate).
+5. Sentry SDK (DSN declared, no `@sentry/*` installed); offsite backup copy.
+
+> Website login password was reset on 2026-12-15 via `docs/SHARED-ENV.md` §7.1; the plaintext is held by the owner and never written to the repo.
 
 **Historical audit note (2026-11-22):** `deploy.yml` still has no platform deploy step, and `SENTRY_DSN` has no SDK; the standalone image has no Prisma CLI, so migrations run as a one-off step. The build-time `NEXT_PUBLIC_SITE_URL` blocker was resolved at `62e1cc4` via runtime `src/lib/site-url.ts`. Details in `docs/PRODUCTION-DEPLOY-GUIDE.md`.
 
