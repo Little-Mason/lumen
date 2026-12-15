@@ -6,7 +6,8 @@ const SEED_PASSWORD = 'change-me-123';
 async function login(page: import('@playwright/test').Page) {
   await page.goto('/login');
   await page.getByLabel('邮箱').fill(SEED_EMAIL);
-  await page.getByLabel('密码').fill(SEED_PASSWORD);
+  // exact: true 避免匹到「显示密码」按钮的 aria-label（子串匹配会造成 strict mode 冲突）。
+  await page.getByLabel('密码', { exact: true }).fill(SEED_PASSWORD);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }

@@ -20,7 +20,7 @@ test('未登录访问工作台会被送到登录页', async ({ page }) => {
 test('种子账号登录后可以进入工作台', async ({ page }) => {
   await page.goto('/login');
   await page.getByLabel('邮箱').fill(SEED_EMAIL);
-  await page.getByLabel('密码').fill(SEED_PASSWORD);
+  await page.getByLabel('密码', { exact: true }).fill(SEED_PASSWORD);
   await page.getByRole('button', { name: '登录', exact: true }).click();
 
   await expect(page).toHaveURL(/\/dashboard/);
@@ -34,7 +34,7 @@ test('注册 → 退出 → 再次被拦截', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: '还没有账号？去注册' }).click();
   await page.getByLabel('邮箱').fill(email);
-  await page.getByLabel('密码').fill('e2e-password-123');
+  await page.getByLabel('密码', { exact: true }).fill('e2e-password-123');
   await page.getByLabel('邀请码').fill(INVITE_CODE);
   await page.getByRole('button', { name: '创建账号' }).click();
 
