@@ -66,22 +66,26 @@ Constraints: one developer, four weeks, near-zero budget, and every choice must 
 
 Do not spend active context on these again unless the user reopens them: Docker Desktop / WSL2 / CBS `pending.xml` / HypervisorPlatform / registry-mirror repair (done, engine healthy); VS Code installation; `daily-checkin.html` (done, a separate personal-planning tool); IELTS / fat-loss / novel tracking (goals 1–3, tracked in the check-in sheet).
 
-## 7. Status (last recorded 2026-12-11, repo `main` @ `5c66eeb`)
+## 7. Status (last recorded 2026-12-15, repo `main` @ `46692ff`)
 
-W1 ✅ (including container health gate), W2 ✅, W3 ✅, W4 code ✅, CI/CD ✅. 102 unit tests and 12 E2E tests green; CI run `44902056386` and Deploy run `44902397865` both succeeded. Container health was verified on a real pgvector stack: healthy with the DB up, `/api/health` returning 503 and the probe exiting 1 with the DB down, healthy again after recovery.
+W1 ✅, W2 ✅, W3 ✅, W4 code ✅, CI/CD ✅. 102 unit tests green; 12 E2E tests retained and passing in the last full run, but the CI job is now parked behind `RUN_E2E=true` to avoid the 15+ min Playwright dependency install. Container health was verified on a real pgvector stack (healthy with DB up, 503 + probe exit 1 with DB down, healthy again after recovery).
 
-**Remaining work — all W4 non-code items:**
+**Live site:** `http://47.107.176.75:8080` on an Aliyun ECS (2 vCPU / 2 GiB). `/api/health` returns `200 {"status":"ok","db":"up","version":"0.1.0"}`. Runtime: `SITE_URL=http://47.107.176.75:8080`, `COOKIE_SECURE=false`, `AI_PROVIDER=mock`, HTTP only (no domain/HTTPS). Deployed build `hhLKorHxLN2jDxmnLjwZt` — source-identical to current `main` (all later commits touched only tests / CI / docs). Full topology, paths, commands and credential retrieval: `docs/SHARED-ENV.md`.
 
-1. Real production deploy (needs a domain and repo secrets; until then CD only publishes container images — JihuLab project registry, with the GHCR reference path on GitHub).
-2. Two technical articles published on Lumen itself (architecture choices, RAG pitfalls).
-3. Demo video and screenshots; README link to the live site.
-4. Real online metrics in `docs/INTERVIEW.md`.
-5. One production failed-healthcheck / rollback drill.
+**2026-12-15 increments:**
+- CI default is four stages — `quality → build → image → publish`; `e2e` only runs when the pipeline variable `RUN_E2E=true` is set. Green on `46692ff`; historical full runs #5847925 (four stages, 28:55) and #5868357 (five stages, 34:30).
+- The `e2e` failure introduced by the password-visibility toggle (`2fce7dc`) was fixed at `39fd1a9` (`getByLabel('密码', { exact: true })` in four specs).
+- Daily PostgreSQL backup installed on the VPS: `/usr/local/sbin/lumen-backup.sh` + `lumen-backup.timer` at 03:30, custom-format dump with 14-day retention to `/var/backups/lumen`; restore drill passed (pgvector 0.8.7, all table counts matched). Not yet offsite.
+- Deployment is **manual**: scp source to `/opt/lumen` + on-server `npm run build` per `docs/SHARED-ENV.md` §6.2. A green pipeline publishes an image but does not update the VPS.
 
-**2026-12-11 increment:** the CI chain was ported from GitHub Actions to JihuLab hosted runners and is fully green (pipeline #5847925, four stages, 28:55); the domestic-mirror strategy is documented in `docs/CI-CD.md` §2. A `publish` stage now promotes the `:sha-<commit>` artifact to `:latest` (build once, promote by tag, no second build). GitHub remains the public mirror plus the `deploy.yml` reference implementation. All five W4 non-code items above are still outstanding.
+**Remaining work:**
+1. CI→VPS auto-deploy (deploy job pinning `:sha-`, migrations, health poll, rollback drill) — code-side work; needs JihuLab CI variables `SSH_HOST` / `SSH_USER` / `SSH_KEY` and a registry deploy token on the VPS.
+2. Domain + HTTPS (Caddy ACME build, DNS), then `COOKIE_SECURE=true`.
+3. Real AI provider (API keys in `/opt/lumen/.env`; production is still `mock`).
+4. Two technical articles published on Lumen; demo video + screenshots.
+5. Real online metrics in `docs/INTERVIEW.md` (production DB currently 1 user, 2 contents / 1 published, 0 AI jobs, no access logs — no visits/LCP to report yet).
+6. Sentry SDK (DSN declared, no `@sentry/*` installed); offsite backup copy.
 
-**Production audit findings (2026-11-22, detailed in `docs/PRODUCTION-DEPLOY-GUIDE.md`):** three code-level blockers must be fixed before going live — `NEXT_PUBLIC_SITE_URL` is inlined at build time and `Dockerfile:19` hardcodes `http://localhost:3000`, so sitemap/RSS/OG point at localhost; `deploy.yml` has no platform deploy step (only commented hints), so the post-deploy health check probes the old version; `SENTRY_DSN` is declared but no `@sentry/*` SDK is installed. CD also runs migrations from a GitHub-hosted runner, so a private database needs a managed Postgres, a one-shot migrate image, or a self-hosted runner — the standalone image contains no Prisma CLI.
-
-Recommended host: a Hong Kong / Singapore 2C4G VPS with Cloudflare, the GHCR image and `docker compose` — no ICP filing, near-zero budget, and the clearest CI/CD story for interviews. Vercel Hobby is non-commercial only, which conflicts with monetised self-media.
+**Historical audit note (2026-11-22):** `deploy.yml` still has no platform deploy step, and `SENTRY_DSN` has no SDK; the standalone image has no Prisma CLI, so migrations run as a one-off step. The build-time `NEXT_PUBLIC_SITE_URL` blocker was resolved at `62e1cc4` via runtime `src/lib/site-url.ts`. Details in `docs/PRODUCTION-DEPLOY-GUIDE.md`.
 
 > Note: this status section is a snapshot, not a live dashboard. Check the git log and CI runs before relying on it.

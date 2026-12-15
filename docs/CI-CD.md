@@ -35,7 +35,7 @@
 1. **构建一次**：`image` 阶段用 `CI_JOB_TOKEN` 登录 `$CI_REGISTRY`，把同一个镜像打成 `:sha-<commit>` 推送（不可变、可回溯）。
 2. **晋级**：`publish` 阶段把 `:sha-<commit>` 拉回来并 `docker image inspect`，确认制品真的入库，再打 `:latest` 推送。`latest` 只是可移动的晋级指针，回滚时切回上一个 sha tag 即可。
 3. **参考实现**：`.github/workflows/deploy.yml` 由 `workflow_run` 在 main 的 CI 成功后（或手动 `workflow_dispatch`）触发，构建并推 GHCR 的 `:sha-<commit>` 与 `:latest`；配好生产配置后先改库（`000` → `migrate deploy` → `001`，迁移必须向前兼容、先加列后改代码），再轮询 `/api/health` 20 次 × 10s，失败即退出非零并提示回滚。未配 `DATABASE_URL` / `vars.APP_URL` 时只推镜像、跳过迁移与探活。
-4. **当前限制（诚实说明）**：极狐 GitLab 侧目前完成的是「制品入库与晋级」，**还没有真实平台部署**；GitHub 侧 `deploy.yml` 也只有注释里的 Vercel / Railway 提示，没有真正的发布步骤。上线前还需域名、托管 Postgres / VPS 与 secrets，并修掉三个已知代码阻塞项（`NEXT_PUBLIC_SITE_URL` 构建期固化、无平台发布步骤、Sentry SDK 未安装），详见 `docs/PRODUCTION-DEPLOY-GUIDE.md`。
+4. **当前限制（诚实说明，2026-12-15 更新）**：极狐 GitLab 侧完成的是「制品入库与晋级」，**流水线里没有 deploy job——push 成功 ≠ 已部署到 VPS**。真实上线走 `docs/SHARED-ENV.md` §6.2 的 scp + 服务器 `npm run build`，站点已在 `http://47.107.176.75:8080` 运行并验证健康。`NEXT_PUBLIC_SITE_URL` 构建期固化已由 `62e1cc4` 的运行时 `SITE_URL` 修复；仍缺域名 + HTTPS、CI→VPS 自动部署与回滚演练、Sentry SDK、真实模型密钥。
 
 ## 4. 变量与 Secrets
 

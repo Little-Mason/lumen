@@ -6,6 +6,8 @@
 
 **仓库**：[github.com/Little-Mason/lumen](https://github.com/Little-Mason/lumen) · 分支 `main` · 当前为 v0.4（W1 地基 + W2 内容闭环 + W3 AI/RAG + W4 用量看板与发布日历已实现）
 
+**在线站点**：http://47.107.176.75:8080 （阿里云 ECS，HTTP；`/api/health` 返回 `200 {"status":"ok","db":"up"}`）。默认流水线四阶段（质量 → 构建 → 镜像 → 发布）全绿，E2E 按需启用。**注意**：CI 发布镜像后**不会自动部署到 VPS**——上线流程见 `docs/SHARED-ENV.md` §6。
+
 > **跨设备 / 多人协作**：当前线上环境（阿里云 VPS 地址、SSH 授权、端口、部署路径、发布命令、凭据获取、历史坑）统一记录在 [`docs/SHARED-ENV.md`](./docs/SHARED-ENV.md)。换机器或新会话接手时请先读它；私钥与明文密码不会出现在仓库里。
 
 Lumen（`光栈`）是一个 AI 原生的个人内容工作台。它同时服务两个目的：**真实可用的自媒体发布站**，以及**能讲清楚全栈 + AI + CI/CD 的面试作品**。内容来源不是造的假数据——技术文章来自项目本身，小说章节来自每日连载，笔记来自备考与复盘，天然有真实流量和真实数据。
@@ -41,7 +43,7 @@ Lumen（`光栈`）是一个 AI 原生的个人内容工作台。它同时服务
 
 ```
 lumen/
-├── .gitlab-ci.yml         极狐 GitLab 流水线（CI 主链路：质量 / 构建 / E2E / 镜像 / 发布）
+├── .gitlab-ci.yml         极狐 GitLab 流水线（默认：质量 / 构建 / 镜像 / 发布；E2E 需 RUN_E2E=true）
 ├── .github/workflows/     ci.yml（门禁） / deploy.yml（发布）｜公开镜像仓的参考实现
 ├── prisma/
 │   ├── schema.prisma      数据模型（含 aiJob 审计表、vector 切片表）
@@ -88,7 +90,7 @@ npm run dev                 # http://localhost:3000 ，/api/health 返回 200 �
 
 > 2026-11-21 补充：`CREATE EXTENSION vector` 需要管理员权限，托管 Postgres 请先在平台 SQL 编辑器执行一次；扩展已存在时 `000_extensions.sql` 只是安全的 no-op。CI 的 `pgvector/pgvector:pg16` 里 `POSTGRES_USER=lumen` 本身就是超级用户，可以直接执行。
 
-> **当前状态**：依赖已锁定（`package-lock.json` + CI 用 `npm ci`）。W1 地基、门禁 B 认证闭环、W2 内容闭环、W3 AI/RAG、W4 用量看板与发布日历均已落地；本地 `lint`、`typecheck`、`db:validate`、单元测试（102/102）全绿，生产构建与 E2E 以极狐 GitLab（JihuLab.com）CI 结果为准（流水线 #5847925 四阶段全绿，28 分 55 秒）——本机 Windows 环境写 `.next/trace` 会报 `EPERM`，不影响 CI。**剩下的不是代码功能，而是上线与包装**：生产 secrets / 域名、2 篇技术文章、演示视频与截图、`docs/INTERVIEW.md` 里的线上真实指标。
+> **当前状态（2026-12-15）**：依赖已锁定（`package-lock.json` + CI 用 `npm ci`）。W1–W4 代码全部落地；本地 `lint` / `typecheck` / `db:validate` / 单元测试（102/102）全绿，生产构建以极狐 GitLab（JihuLab.com）为准。默认四阶段流水线（质量 / 构建 / 镜像 / 发布）全绿（`46692ff`；此前完整流水线 #5847925 为 28 分 55 秒、#5868357 为 34 分 30 秒），12 个 E2E 用例代码保留但默认暂停（`RUN_E2E=true` 启用）。站点已上线阿里云 ECS：`http://47.107.176.75:8080`，`/api/health` 返回 200、`db: up`，每日 `pg_dump` 备份并做过一次恢复演练。**注意**：CI 只负责构建与推送镜像，push 不会自动更新 VPS（上线流程见 `docs/SHARED-ENV.md` §6）；线上仍是 HTTP + IP、AI 走 mock。**未完成**：域名 / HTTPS、CI→VPS 自动部署与回滚演练、真实模型密钥、2 篇技术文章、演示视频与截图、线上真实指标（生产库仅 1 篇已发布、0 次真实 AI 调用，故不编造访问量 / LCP）。
 
 ## 门禁 B · 认证闭环（已通过）
 
